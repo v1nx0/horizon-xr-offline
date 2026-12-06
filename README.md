@@ -51,6 +51,8 @@ This repository is an unofficial fork of [ytpk/horizon-xr](https://github.com/yt
 
 Offline/Quest compatibility changes in this fork are maintained separately and are not endorsed by the upstream project, Mojang, Microsoft, or Meta.
 
+Development of the offline and Quest compatibility changes was assisted by [OpenAI Codex](https://openai.com/codex/).
+
 ## License
 
 The source retains the upstream license and third-party notices. See [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
