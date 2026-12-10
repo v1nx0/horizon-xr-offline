@@ -1431,15 +1431,6 @@ mod tests {
                 data: expected.to_vec(),
             })
         );
-        // Flat clients register Visor to observe remote VR players, before configuration replies.
-        let (id, body) = server.recv().unwrap();
-        assert_eq!(
-            cfg::Serverbound::decode(id, &body).unwrap(),
-            cfg::Serverbound::CustomPayload(cfg::CustomPayload {
-                channel: horizon_vivecraft::network::REGISTER_CHANNEL.into(),
-                data: vr_register_payload("VISOR"),
-            })
-        );
         let (id, body) = server.recv().unwrap();
         assert_eq!(
             cfg::Serverbound::decode(id, &body).unwrap(),

@@ -18172,14 +18172,8 @@ impl Game<'_> {
                     }
                 }
                 // The Starling folder's card over the title takes the headset pointer's click.
-                #[cfg(target_os = "android")]
                 WindowEvent::MouseInput { state, button, .. }
-                    if self.files_offer_shown().is_some() =>
-                {
-                    if state == ElementState::Pressed && button == MouseButton::Left {
-                        self.files_offer_click();
-                    }
-                }
+                    if self.platform_files_offer_click(state, button) => {}
                 WindowEvent::MouseInput { state, button, .. } if self.command_prompt.is_some() => {
                     if state == ElementState::Pressed && button == MouseButton::Left {
                         self.command_prompt_click();
@@ -23599,6 +23593,16 @@ impl Game<'_> {
     fn platform_diagnostic_heartbeat(&mut self) {
         #[cfg(target_os = "android")]
         self.diagnostic_heartbeat();
+    }
+    fn platform_files_offer_click(&mut self, _state: ElementState, _button: MouseButton) -> bool {
+        #[cfg(target_os = "android")]
+        if self.files_offer_shown().is_some() {
+            if _state == ElementState::Pressed && _button == MouseButton::Left {
+                self.files_offer_click();
+            }
+            return true;
+        }
+        false
     }
     fn platform_first_frame(&self) {
         #[cfg(target_os = "android")]

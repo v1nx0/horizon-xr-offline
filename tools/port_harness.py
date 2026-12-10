@@ -97,7 +97,9 @@ def named_logs(output):
     """The logs horizon-prepare's errors point to ("…; see /path/export.log"): its javac errors are there."""
     text = ""
     # A log path is absolute on every host: "/tmp/x.log" or "C:\tmp\x.log".
-    for name in sorted(set(re.findall(r"see ((?:/|[A-Za-z]:[\\/])\S+\.log)", output))):
+    for name in sorted(
+        set(re.findall(r"see ((?:/|[A-Za-z]:[\\/])[^\r\n]*?\.log)(?:\r?$|[;,)])", output, re.M))
+    ):
         path = Path(name)
         if path.is_file():
             text += path.read_text(errors="replace")[-(1 << 20):]
