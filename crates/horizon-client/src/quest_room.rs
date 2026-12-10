@@ -74,6 +74,9 @@ pub const KEYS: &[&str] = &[
     "idle.offline",
     "idle.news",
     "idle.no_news",
+    "idle.update",
+    "idle.update_later",
+    "idle.update_news",
     "settings.title",
     "settings.sounds",
     "settings.language",
@@ -135,6 +138,7 @@ pub enum Event {
     RefreshRate(i8),
     Multiview,
     GraphicsExtras(bool),
+    UpdateLater,
     DynamicResolution,
     Foveation,
     FoveatedMultiview,
@@ -162,6 +166,7 @@ pub struct RoomUi {
     settings: bool,
     graphics: bool,
     graphics_extras: bool,
+    update_dismissed: bool,
     hits: Vec<Hit>,
     /// The button the trigger went down on.
     pressed: Option<Event>,
@@ -258,6 +263,7 @@ struct Canvas<'a, 'b> {
     hits: &'a mut Vec<Hit>,
     cursor: Option<(f32, f32)>,
     pressed: Option<Event>,
+    update_dismissed: bool,
 }
 
 impl Canvas<'_, '_> {
@@ -897,12 +903,58 @@ impl Canvas<'_, '_> {
             },
             42.0,
         );
+        let update = model.update.as_ref().filter(|_| !self.update_dismissed);
+        if let Some(update) = update {
+            let update_w = self.fit(
+                Event::Action(RoomAction::Update),
+                &tf("idle.update", &[&update.version]),
+                MARGIN,
+                380.0,
+                68.0,
+                Look::Primary,
+            );
+            self.fit(
+                Event::UpdateLater,
+                &t("idle.update_later"),
+                MARGIN + update_w + 16.0,
+                380.0,
+                68.0,
+                Look::Secondary,
+            );
+            self.text(
+                Face::Medium,
+                SMALL,
+                SMALL_LINE,
+                MARGIN,
+                470.0,
+                color::MUTED,
+                &tf("idle.update_news", &[&update.version]),
+            );
+            let mut y = 504.0;
+            for line in update.lines.iter().take(2) {
+                y = self.paragraph(
+                    Face::Regular,
+                    SMALL,
+                    SMALL_LINE,
+                    MARGIN,
+                    y,
+                    (w * 0.48).min(570.0),
+                    color::TEXT,
+                    line,
+                ) + 4.0;
+            }
+        }
+        let controls_y = if update.is_some() {
+            self.ui.h - 104.0
+        } else {
+            400.0
+        };
         let x = MARGIN
             + self.fit(
                 Event::Settings(true),
                 &t("idle.settings"),
                 MARGIN,
-                400.0,
+                controls_y,
                 72.0,
                 Look::Secondary,
             )
@@ -911,7 +963,7 @@ impl Canvas<'_, '_> {
             Event::Action(RoomAction::SignOut),
             &t("sign_out"),
             x,
-            400.0,
+            controls_y,
             72.0,
             if model.account.is_some() {
                 Look::Secondary
@@ -1373,6 +1425,7 @@ impl RoomUi {
                 hits: &mut hits,
                 cursor,
                 pressed: self.pressed,
+                update_dismissed: self.update_dismissed,
             };
             let (w, h) = (canvas.ui.w, canvas.ui.h);
             canvas.ui.rounded(0.0, 0.0, w, h, 0.0, color::BG);
@@ -1451,6 +1504,9 @@ impl RoomUi {
         if let Some(Event::GraphicsExtras(open)) = event {
             self.graphics_extras = open;
         }
+        if event == Some(Event::UpdateLater) {
+            self.update_dismissed = true;
+        }
         (event, moved)
     }
 
@@ -1464,7 +1520,7 @@ impl RoomUi {
 mod tests {
     use super::*;
     use crate::lang::Language;
-    use horizon_client_input::room::{Code, Failure, News, Progress};
+    use horizon_client_input::room::{Code, Failure, News, Progress, Update};
 
     fn atlas() -> HudAtlas {
         HudAtlas::build(std::path::Path::new("/nonexistent/horizon-test-assets")).unwrap()
@@ -1483,6 +1539,17 @@ mod tests {
             }),
             system_language: Some("ru_ru".into()),
             ..RoomModel::default()
+        }
+    }
+
+    fn update() -> RoomModel {
+        RoomModel {
+            update: Some(Update {
+                version: "offline-starling-0.3.0".into(),
+                url: "https://example.test/update.apk".into(),
+                lines: vec!["Fixed offline play and Quest controls".into()],
+            }),
+            ..idle()
         }
     }
 
@@ -1711,6 +1778,8 @@ mod tests {
                 ),
                 (sounds_failed.clone(), Event::Action(RoomAction::SignOut)),
                 (idle(), Event::Action(RoomAction::Play)),
+                (update(), Event::Action(RoomAction::Update)),
+                (update(), Event::UpdateLater),
                 (idle(), Event::Action(RoomAction::SignOut)),
                 (idle(), Event::Settings(true)),
             ];
@@ -1724,6 +1793,34 @@ mod tests {
             // Pressing on the page's empty corner does nothing.
             let mut room = RoomUi::default();
             assert_eq!(click(&mut room, &idle(), [0.01, 0.97]), None);
+        });
+    }
+
+    #[test]
+    fn later_hides_the_update_for_this_room() {
+        lang::scoped(Language::load(&[], "en_us"), || {
+            let model = update();
+            let mut room = RoomUi::default();
+            room.frame(
+                &atlas(),
+                &mut HudBatch::new([1280, 720]),
+                &model,
+                None,
+                false,
+            );
+            let later = centre_of(&room, Event::UpdateLater);
+            assert_eq!(click(&mut room, &model, later), Some(Event::UpdateLater));
+            room.frame(
+                &atlas(),
+                &mut HudBatch::new([1280, 720]),
+                &model,
+                None,
+                false,
+            );
+            assert!(room.buttons().iter().all(|(_, event)| !matches!(
+                event,
+                Event::UpdateLater | Event::Action(RoomAction::Update)
+            )));
         });
     }
 

@@ -9,8 +9,8 @@ use serde_json::Value;
 use std::path::Path;
 use std::time::Duration;
 
-/// Horizon's repository, as `launcher/src/backend.rs::REPO`.
-pub const REPO: &str = "horizon-rust/horizon";
+/// This Quest fork's releases.
+pub const REPO: &str = "v1nx0/horizon-xr-offline";
 /// Kira's read-only mirror of Horizon's release reads (`launcher/src/github.rs::MIRROR`).
 pub const MIRROR: &str = "https://mcp.playhorizon.dev/github/public";
 /// How many lines of the notes the TV shows.
@@ -27,6 +27,21 @@ pub struct News {
     /// `YYYY-MM-DD`, or empty.
     pub date: String,
     pub lines: Vec<String>,
+    /// The release's Quest APK, when it has one.
+    #[serde(default)]
+    pub apk_url: Option<String>,
+}
+
+/// Whether a release tag comes after the installed APK version.
+pub fn newer(tag: &str, current: &str) -> bool {
+    let numbers = |version: &str| -> Vec<u64> {
+        version
+            .trim_start_matches(|c: char| !c.is_ascii_digit())
+            .split(['.', '-', '+'])
+            .map(|part| part.parse().unwrap_or(0))
+            .collect()
+    };
+    numbers(tag) > numbers(current)
 }
 
 /// Where the release list is read from; a test answers with a fixture.
@@ -163,6 +178,16 @@ pub fn from_releases(list: &Value) -> Option<News> {
                 .replace("\r\n", "\n"),
             LINES,
         ),
+        apk_url: release["assets"].as_array().and_then(|assets| {
+            assets.iter().find_map(|asset| {
+                let name = asset["name"].as_str()?;
+                let url = asset["browser_download_url"].as_str()?;
+                (name.starts_with("horizon-quest-")
+                    && name.ends_with(".apk")
+                    && url.starts_with("https://"))
+                .then(|| url.to_owned())
+            })
+        }),
     })
 }
 
@@ -227,7 +252,22 @@ mod tests {
         assert_eq!(news.title, "Nightly build");
         assert_eq!(news.date, "2026-11-07");
         assert_eq!(news.lines.len(), 2);
+        assert_eq!(news.apk_url, None);
         assert_eq!(from_releases(&json!([])), None);
+    }
+
+    #[test]
+    fn a_newer_release_exposes_only_a_quest_apk() {
+        let list = json!([{"tag_name":"offline-starling-0.3.0", "assets":[
+            {"name":"notes.txt", "browser_download_url":"https://example.test/notes"},
+            {"name":"horizon-quest-starling-offline-0.3.0.apk", "browser_download_url":"https://example.test/game.apk"}
+        ]}]);
+        assert!(newer("offline-starling-0.3.0", "0.2.1"));
+        assert!(!newer("offline-starling-0.2.1", "0.2.1"));
+        assert_eq!(
+            from_releases(&list).unwrap().apk_url.as_deref(),
+            Some("https://example.test/game.apk")
+        );
     }
 
     struct Fixed(Result<Value, String>);

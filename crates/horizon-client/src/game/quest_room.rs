@@ -517,7 +517,7 @@ impl Loading {
 
 // ----- The developer's fixed room ---------------------------------------------------------------
 
-/// `HORIZON_ROOM_STATE=idle|signin|checking|download|sounds|prepare|error|noaccount|offline` on a
+/// `HORIZON_ROOM_STATE=idle|update|signin|checking|download|sounds|prepare|error|noaccount|offline` on a
 /// computer with `HORIZON_SIM_HEADSET=1`: the room with that page and no launcher behind it
 /// (docs/quest-launcher-plan.md). `HORIZON_ROOM_REAL=<resources>` turns the room real with that
 /// folder's block textures, `HORIZON_ROOM_AUTOPLAY=<frames>` presses Play after that many frames,
@@ -541,7 +541,7 @@ struct DevHost {
 
 impl DevHost {
     fn new(state: &str, resources: Option<PathBuf>, autoplay: Option<u64>) -> Self {
-        use horizon_client::room::{Code, Failure, News, Progress};
+        use horizon_client::room::{Code, Failure, News, Progress, Update};
         let mut model = RoomModel {
             version: "26.3".into(),
             resources: resources.clone(),
@@ -607,6 +607,16 @@ impl DevHost {
                         "Visor's keyboard and menu room are in the game".into(),
                     ],
                 });
+                if state == "update" {
+                    model.update = Some(Update {
+                        version: "offline-starling-0.3.0".into(),
+                        url: "https://github.com/v1nx0/horizon-xr-offline/releases/latest".into(),
+                        lines: vec![
+                            "Offline server discovery and Quest controls are more reliable".into(),
+                            "Fixed native mod hooks and launcher crashes".into(),
+                        ],
+                    });
+                }
             }
         }
         Self {
@@ -631,6 +641,7 @@ impl RoomHost for DevHost {
     fn act(&mut self, action: RoomAction) {
         match action {
             RoomAction::Play => self.play = true,
+            RoomAction::Update => {}
             RoomAction::SignIn => {
                 *self = Self::new("signin", self.resources.clone(), self.autoplay)
             }

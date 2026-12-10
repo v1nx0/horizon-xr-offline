@@ -390,6 +390,34 @@ fn keep_working(reason: &str, line: &str, on: bool) {
 
 /// The system's browser on an https:// page, by StarlingActivity.openLink.
 fn open_link(url: &str) -> bool {
+    if quest() {
+        return with_activity(|env, activity| {
+            use jni::objects::JValue;
+            let action = env.new_string("android.intent.action.VIEW")?;
+            let text = env.new_string(url)?;
+            let uri = env
+                .call_static_method(
+                    "android/net/Uri",
+                    "parse",
+                    "(Ljava/lang/String;)Landroid/net/Uri;",
+                    &[JValue::Object(&text)],
+                )?
+                .l()?;
+            let intent = env.new_object(
+                "android/content/Intent",
+                "(Ljava/lang/String;Landroid/net/Uri;)V",
+                &[JValue::Object(&action), JValue::Object(&uri)],
+            )?;
+            env.call_method(
+                activity,
+                "startActivity",
+                "(Landroid/content/Intent;)V",
+                &[JValue::Object(&intent)],
+            )?;
+            Ok(true)
+        })
+        .unwrap_or(false);
+    }
     with_activity(|env, activity| {
         let url = env.new_string(url)?;
         env.call_method(

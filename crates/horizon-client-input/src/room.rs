@@ -51,6 +51,13 @@ pub struct News {
     pub lines: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Update {
+    pub version: String,
+    pub url: String,
+    pub lines: Vec<String>,
+}
+
 /// What the TV draws.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoomModel {
@@ -73,6 +80,7 @@ pub struct RoomModel {
     pub prepare: Option<(String, f32)>,
     pub error: Option<Failure>,
     pub news: Option<News>,
+    pub update: Option<Update>,
     pub sounds: bool,
     /// The headset's language code (`ru_ru`) and whether it is downloaded too.
     pub system_language: Option<String>,
@@ -100,6 +108,7 @@ impl Default for RoomModel {
             prepare: None,
             error: None,
             news: None,
+            update: None,
             sounds: true,
             system_language: None,
             use_system_language: true,
@@ -120,6 +129,7 @@ pub enum RoomAction {
     CancelDownload,
     SignOut,
     Play,
+    Update,
     SetSounds(bool),
     SetSystemLanguage(bool),
 }

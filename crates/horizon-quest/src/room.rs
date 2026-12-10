@@ -9,7 +9,7 @@
 //! as the game's files when the internal ones are not there.
 use crate::logcat;
 use horizon_client::room::{
-    Code, Failure, Handoff, News, Page, Progress, RoomAction, RoomHost, RoomModel, Session,
+    Code, Failure, Handoff, News, Page, Progress, RoomAction, RoomHost, RoomModel, Session, Update,
 };
 use horizon_quest_launcher as launcher;
 use launcher::{FailureKind, Launcher, Press, Stage, Step};
@@ -19,6 +19,14 @@ use std::sync::{Arc, Mutex};
 use winit::platform::android::activity::AndroidApp;
 
 const USER_AGENT: &str = concat!("horizon-quest/", env!("CARGO_PKG_VERSION"));
+
+fn app_version() -> &'static str {
+    include_str!("../../../packaging/quest/AndroidManifest.xml")
+        .split("android:versionName=\"")
+        .nth(1)
+        .and_then(|text| text.split('"').next())
+        .unwrap_or("0")
+}
 
 /// Puts an APK asset (a zip) where `dest` is, unless that is already done.
 fn unpack(app: &AndroidApp, asset: &str, dest: &Path) -> Result<(), String> {
@@ -193,6 +201,16 @@ impl RoomHost for Bridge {
     fn model(&mut self) -> RoomModel {
         let v = self.launcher.view();
         let sounds_stage = v.stage == Stage::Sounds;
+        let update = v.news.as_ref().and_then(|news| {
+            (launcher::news::newer(&news.tag, app_version()))
+                .then(|| news.apk_url.as_ref())
+                .flatten()
+                .map(|url| Update {
+                    version: news.tag.clone(),
+                    url: url.clone(),
+                    lines: news.lines.clone(),
+                })
+        });
         RoomModel {
             prismarine_live: horizon_account::client_id().as_deref()
                 == Some(horizon_account::PRISMARINE_CLIENT_ID),
@@ -239,6 +257,7 @@ impl RoomHost for Bridge {
                 date: n.date,
                 lines: n.lines,
             }),
+            update,
             sounds: v.settings.sounds,
             system_language: v.system_language,
             use_system_language: v.settings.system_language,
@@ -257,6 +276,12 @@ impl RoomHost for Bridge {
             RoomAction::CancelDownload => Press::CancelDownload,
             RoomAction::SignOut => Press::SignOut,
             RoomAction::Play => Press::Play,
+            RoomAction::Update => {
+                if let Some(url) = self.launcher.view().news.and_then(|news| news.apk_url) {
+                    let _ = horizon_client::platform::open_link(&url);
+                }
+                return;
+            }
             RoomAction::SetSounds(on) => Press::SetSounds(on),
             RoomAction::SetSystemLanguage(on) => Press::SetSystemLanguage(on),
         });
