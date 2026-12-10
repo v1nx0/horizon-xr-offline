@@ -1,7 +1,7 @@
 //! Login state: offline/online hello, encryption request, compression,
 //! login plugin queries and the finished game profile.
 use crate::{
-    buf::{Bool, Bytes, Ident, Opt, Rest, Str, StrN, Uuid, VarInt},
+    buf::{Bool, Bytes, Codec, Ident, Opt, Reader, Rest, Str, StrN, Uuid, VarInt, Writer},
     packet, packet_enum,
     packets::Empty,
 };
@@ -29,7 +29,19 @@ packet!(Hello {
     challenge: Vec<u8> => Bytes,
     should_authenticate: bool => Bool,
 });
-packet!(LoginFinished { profile: GameProfile => GameProfile, session: u128 => Uuid });
+/// Vanilla 26.3 appends a session UUID. Some offline-mode hosts still send the
+/// older profile-only packet; the client does not otherwise use this value.
+struct TrailingSession;
+impl Codec<u128> for TrailingSession {
+    fn read(r: &mut Reader) -> crate::Result<u128> {
+        if r.remaining() == 0 { Ok(0) } else { r.uuid() }
+    }
+
+    fn write(v: &u128, w: &mut Writer) {
+        w.uuid(*v);
+    }
+}
+packet!(LoginFinished { profile: GameProfile => GameProfile, session: u128 => TrailingSession });
 packet!(Compression { threshold: i32 => VarInt });
 packet!(CustomQuery { transaction: i32 => VarInt, channel: String => Ident, data: Vec<u8> => Rest });
 packet!(CookieRequest { key: String => Ident });
@@ -117,6 +129,28 @@ mod tests {
         ] {
             round_trip(p, Serverbound::encode, Serverbound::decode);
         }
+    }
+
+    #[test]
+    fn accepts_an_offline_host_without_the_trailing_session() {
+        let packet = Clientbound::LoginFinished(LoginFinished {
+            profile: GameProfile {
+                uuid: crate::crypto::offline_uuid("Horizon"),
+                name: "Horizon".into(),
+                properties: vec![],
+            },
+            session: 7,
+        });
+        let mut body = packet.encode();
+        body.truncate(body.len() - 16);
+        let mut reader = crate::buf::Reader::new(&body);
+        let id = reader.varint().unwrap();
+        let Clientbound::LoginFinished(decoded) = Clientbound::decode(id, reader.rest()).unwrap()
+        else {
+            panic!("not login finished")
+        };
+        assert_eq!(decoded.profile.name, "Horizon");
+        assert_eq!(decoded.session, 0);
     }
 
     #[test]
