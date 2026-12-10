@@ -3,8 +3,8 @@
      libraries are extracted at install: libhorizon_jvm.so is a program the app runs. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.horizon.quest"
-    android:versionCode="1"
-    android:versionName="0.1.0"
+    android:versionCode="2"
+    android:versionName="0.2.0"
     android:installLocation="auto">
 
     <uses-sdk android:minSdkVersion="32" android:targetSdkVersion="32" />

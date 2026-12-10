@@ -24,6 +24,12 @@
 
 > Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft. Starling contains no Minecraft code, assets or data: you need your own legally obtained copy of Minecraft: Java Edition 26.3.
 
+## Horizon Quest Offline fork
+
+The `starling-main` branch is the Meta Quest build of this fork. It combines Starling's mobile renderer, mods, shader packs and shared game folder with Horizon Quest's OpenXR controls, launcher room, multiview rendering and optional SpaceWarp. Named offline profiles work in singleplayer, LAN and multiplayer servers that explicitly allow offline players. Minecraft DNS SRV records are resolved on Android, including non-default server ports.
+
+Download the Quest APK from this repository's [latest release](../../releases/latest). The first setup still requires a legally owned copy of Minecraft: Java Edition so the official game files can be downloaded and prepared; after setup, an offline profile does not require Microsoft authentication. This fork does not bypass authentication for online-mode servers.
+
 ## Download
 
 **Join us on [Discord](https://discord.gg/7xcp8Y5nkv)** for help, bug reports and news.
