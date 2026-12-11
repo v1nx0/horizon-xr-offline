@@ -1,5 +1,12 @@
 # Third-party notices
 
+## ViveCraft Back Server protocol
+
+The optional vanilla-server VR hand relay interoperates with
+[ViveCraft Back Server](https://github.com/ShinoiroKanashi/ViveCraft-Back-Server) 1.1.2 by
+Kanashi. Its public wire protocol and room naming were adapted under the MIT License. The relay is
+disabled by default and, when enabled, connects to the third-party service operated by that project.
+
 ## wgpu-hal
 
 `third_party/wgpu-hal` is [wgpu-hal](https://github.com/gfx-rs/wgpu) 30.0.1 by the gfx-rs

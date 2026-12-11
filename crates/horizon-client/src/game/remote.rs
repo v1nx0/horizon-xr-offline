@@ -6330,6 +6330,7 @@ impl Game<'_> {
         }
         self.tick_chat_session();
         self.visor_tick();
+        self.vr_relay_tick();
         self.vivecraft_bodies();
         self.vivecraft_tick();
         self.vr_climb();
@@ -10457,6 +10458,15 @@ impl Game<'_> {
         let r = self.remote.as_ref()?;
         let uuid = *r.level_players.get(&(id as i32))?;
         (uuid != r.profile).then_some(uuid)
+    }
+    /// The signed-in/offline profile and real player profiles currently known to this server.
+    /// The external VR relay may never create a body for an arbitrary UUID.
+    pub(super) fn vr_relay_players(&self) -> Option<(u128, std::collections::HashSet<u128>)> {
+        let r = self.remote.as_ref()?;
+        let mut players: std::collections::HashSet<_> = r.tab_players.keys().copied().collect();
+        players.extend(r.level_players.values().copied());
+        players.remove(&r.profile);
+        Some((r.profile, players))
     }
     /// The entity id of the other player `uuid` in the level.
     pub(super) fn remote_player_entity(&self, uuid: u128) -> Option<i32> {

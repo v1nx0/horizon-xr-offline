@@ -1001,6 +1001,7 @@
   "vivecraft.gui.quickcommands.hint": "Нажмите на команду и введите её. Команды с / выполняются, остальные отправляются в чат.",
   "horizon.vr.vivecraft_room_walk": "Ходьба по комнате как в Vivecraft",
   "horizon.vr.protocol": "Протокол VR",
+  "horizon.vr.vanilla_relay": "VR-руки на обычных серверах (сторонний сервис)",
   "vivecraft.options.horizonvrprotocol.auto": "Авто",
   "vivecraft.options.horizonvrprotocol.visor": "Visor",
   "vivecraft.options.horizonvrprotocol.vivecraft": "Vivecraft",

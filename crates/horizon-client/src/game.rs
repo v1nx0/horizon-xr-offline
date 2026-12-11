@@ -385,6 +385,7 @@ mod vivecraft_net;
 mod vivecraft_server;
 mod vr;
 mod vr_keyboard;
+mod vr_relay;
 mod wandering_trader;
 mod win;
 mod wind;
@@ -3051,6 +3052,8 @@ struct Game<'a> {
     native_net: native_net::NativeNet,
     /// Vivecraft's `vivecraft:data` channel (`game/vivecraft_net.rs`).
     vivecraft: vivecraft_net::VivecraftNet,
+    /// Opt-in client-to-client VR poses for vanilla servers (`game/vr_relay.rs`).
+    vr_relay: vr_relay::VrRelay,
     /// Visor's `visor:channel` and the choice of protocol (`game/visor_net.rs`).
     visor: visor_net::VisorNet,
     /// Visor's server half for the guests (`game/visor_server.rs`).
@@ -19652,6 +19655,7 @@ impl<'a> Game<'a> {
             native_lifecycle: Default::default(),
             native_net: Default::default(),
             vivecraft: Default::default(),
+            vr_relay: Default::default(),
             visor: visor_net::VisorNet::new(),
             visor_server: Default::default(),
             vivecraft_server: Default::default(),

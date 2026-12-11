@@ -1346,6 +1346,14 @@ pub const DEFS: &[Def] = &[
         default: "AUTO",
         range: None,
     },
+    // Horizon Quest only: exchange VR poses through an external client relay on vanilla
+    // servers. Off by default because this contacts a third-party service.
+    Def {
+        key: "horizonVanillaVrRelay",
+        kind: Kind::Bool,
+        default: "false",
+        range: None,
+    },
     // Horizon only, Visor: `VRClientSettings.heightMode` (the server's supported mode wins).
     Def {
         key: "visorHeightMode",

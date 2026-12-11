@@ -1322,6 +1322,7 @@
   "vivecraft.gui.quickcommands.hint": "Click a command, then type it. Commands starting with / are run, others are said in chat.",
   "horizon.vr.vivecraft_room_walk": "Vivecraft Room Walk",
   "horizon.vr.protocol": "VR Protocol",
+  "horizon.vr.vanilla_relay": "Vanilla VR Hand Relay (third party)",
   "vivecraft.options.horizonvrprotocol.auto": "Auto",
   "vivecraft.options.horizonvrprotocol.visor": "Visor",
   "vivecraft.options.horizonvrprotocol.vivecraft": "Vivecraft",

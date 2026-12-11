@@ -1752,6 +1752,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "horizon.vr.protocol",
     },
     OptInfo {
+        key: "horizonVanillaVrRelay",
+        name: "HORIZON_VANILLA_VR_RELAY",
+        decimals: 0,
+        on: "options.on",
+        off: "options.off",
+        class: "",
+        lang: "horizon.vr.vanilla_relay",
+    },
+    OptInfo {
         key: "visorHeightMode",
         name: "VISOR_HEIGHT_MODE",
         decimals: -2,

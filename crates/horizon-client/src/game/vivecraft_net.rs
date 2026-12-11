@@ -168,7 +168,11 @@ impl Game<'_> {
     pub(super) fn vivecraft_bodies(&mut self) {
         use horizon_vivecraft::player_model::{BodyOptions, RotInfo, VrBody};
         let any_body = self.mobs.iter().any(|m| m.extra.vr_body.is_some());
-        if self.vivecraft.net.players.is_empty() && self.visor.net.players.is_empty() && !any_body {
+        if self.vivecraft.net.players.is_empty()
+            && self.visor.net.players.is_empty()
+            && self.vr_relay.players.is_empty()
+            && !any_body
+        {
             return;
         }
         let vr = &self.settings.vr;
@@ -198,7 +202,8 @@ impl Game<'_> {
                         .players
                         .get(&uuid)
                         .map(super::visor_net::visor_rot_info)
-                });
+                })
+                .or_else(|| self.vr_relay.players.get(&uuid).map(|p| p.rot));
             let body = &mut self.mobs[i].extra.vr_body;
             match rot {
                 Some(rot) => match body {

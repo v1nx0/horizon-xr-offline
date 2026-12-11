@@ -328,6 +328,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         PageId::World => Vec::new(),
         PageId::Visor => vec![
             Opt("horizonVrProtocol"),
+            Opt("horizonVanillaVrRelay"),
             Opt("visorKeyboard"),
             Opt("visorKeyboardAutoLayout"),
             Opt("visorInBlockVignette"),
