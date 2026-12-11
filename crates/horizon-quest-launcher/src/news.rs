@@ -34,14 +34,19 @@ pub struct News {
 
 /// Whether a release tag comes after the installed APK version.
 pub fn newer(tag: &str, current: &str) -> bool {
-    let numbers = |version: &str| -> Vec<u64> {
-        version
-            .trim_start_matches(|c: char| !c.is_ascii_digit())
-            .split(['.', '-', '+'])
-            .map(|part| part.parse().unwrap_or(0))
-            .collect()
+    let numbers = |version: &str| -> Option<Vec<u64>> {
+        let version = version.trim_start_matches(|c: char| !c.is_ascii_digit());
+        let numeric = version
+            .split_once(|c: char| !c.is_ascii_digit() && c != '.')
+            .map_or(version, |(numeric, _)| numeric);
+        let parts: Vec<_> = numeric
+            .split('.')
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()?;
+        (!parts.is_empty()).then_some(parts)
     };
-    numbers(tag) > numbers(current)
+    matches!((numbers(tag), numbers(current)), (Some(tag), Some(current)) if tag > current)
 }
 
 /// Where the release list is read from; a test answers with a fixture.
@@ -264,6 +269,9 @@ mod tests {
         ]}]);
         assert!(newer("offline-starling-0.3.0", "0.2.1"));
         assert!(!newer("offline-starling-0.2.1", "0.2.1"));
+        assert!(!newer("offline-starling-0.4.0-beta", "0.4.0"));
+        assert!(newer("offline-starling-0.4.1-beta", "0.4.0"));
+        assert!(!newer("release-without-a-version", "0.4.0"));
         assert_eq!(
             from_releases(&list).unwrap().apk_url.as_deref(),
             Some("https://example.test/game.apk")

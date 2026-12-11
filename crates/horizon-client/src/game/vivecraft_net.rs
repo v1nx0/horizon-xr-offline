@@ -40,6 +40,9 @@ pub(super) struct VivecraftNet {
     pub(super) climbey: bool,
     /// The player turned teleporting off (`setTeleportOverride`).
     pub(super) teleport_override: bool,
+    /// Scratch list reused by `vivecraft_bodies`; avoids allocating every game tick while any
+    /// remote VR player is visible.
+    body_players: Vec<(usize, u128)>,
 }
 
 impl Game<'_> {
@@ -182,13 +185,15 @@ impl Game<'_> {
             arm_anim: vr.bool("playerArmAnim"),
             apply_world_scale: vr.bool("applyPlayerWorldscale"),
         };
-        let uuids: Vec<(usize, u128)> = self
-            .mobs
-            .iter()
-            .enumerate()
-            .filter_map(|(i, m)| Some((i, self.remote_player_uuid(m.id)?)))
-            .collect();
-        for (i, uuid) in uuids {
+        let mut body_players = std::mem::take(&mut self.vivecraft.body_players);
+        body_players.clear();
+        body_players.extend(
+            self.mobs
+                .iter()
+                .enumerate()
+                .filter_map(|(i, m)| Some((i, self.remote_player_uuid(m.id)?))),
+        );
+        for &(i, uuid) in &body_players {
             // A Vivecraft player or a Visor one (a server has one protocol per player).
             let rot = self
                 .vivecraft
@@ -213,6 +218,7 @@ impl Game<'_> {
                 None => *body = None,
             }
         }
+        self.vivecraft.body_players = body_players;
     }
 
     /// The headset's orientation in the world: the room's rotation for the body's facing times

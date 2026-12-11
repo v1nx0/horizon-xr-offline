@@ -15,7 +15,11 @@ use horizon_vivecraft::{network::Pose, player_model::RotInfo};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    sync::mpsc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -45,8 +49,9 @@ enum Event {
 
 struct Session {
     address: String,
-    commands: mpsc::Sender<Command>,
+    commands: mpsc::SyncSender<Command>,
     events: mpsc::Receiver<Event>,
+    cancel: Arc<AtomicBool>,
 }
 
 pub(super) struct VrRelay {
@@ -70,7 +75,8 @@ impl Default for VrRelay {
 impl Drop for VrRelay {
     fn drop(&mut self) {
         if let Some(s) = &self.session {
-            let _ = s.commands.send(Command::Stop);
+            s.cancel.store(true, Ordering::Relaxed);
+            let _ = s.commands.try_send(Command::Stop);
         }
     }
 }
@@ -78,26 +84,35 @@ impl Drop for VrRelay {
 impl VrRelay {
     fn stop(&mut self) {
         if let Some(s) = self.session.take() {
-            let _ = s.commands.send(Command::Stop);
+            s.cancel.store(true, Ordering::Relaxed);
+            let _ = s.commands.try_send(Command::Stop);
         }
         self.players.clear();
         self.last_send = None;
     }
 
-    fn connect(&mut self, address: &str, uuid: u128) {
+    fn connect(&mut self, address: &str, uuid: u128) -> bool {
         let room = room_name(address);
-        let (command_tx, command_rx) = mpsc::channel();
+        // At most two poses wait while DNS, TLS or the network is slow. Old poses have no value,
+        // and an unbounded queue here would otherwise grow for as long as a connection stalls.
+        let (command_tx, command_rx) = mpsc::sync_channel(2);
         let (event_tx, event_rx) = mpsc::channel();
         let thread_address = address.to_owned();
-        std::thread::Builder::new()
+        let cancel = Arc::new(AtomicBool::new(false));
+        let thread_cancel = Arc::clone(&cancel);
+        let spawned = std::thread::Builder::new()
             .name("vr-pose-relay".into())
-            .spawn(move || relay_thread(&room, uuid, command_rx, event_tx))
-            .ok();
+            .spawn(move || relay_thread(&room, uuid, command_rx, event_tx, thread_cancel));
+        if spawned.is_err() {
+            return false;
+        }
         self.session = Some(Session {
             address: thread_address,
             commands: command_tx,
             events: event_rx,
+            cancel,
         });
+        true
     }
 }
 
@@ -117,7 +132,7 @@ impl Game<'_> {
             self.vr_relay.stop();
             return;
         };
-        let Some((own_uuid, allowed)) = self.vr_relay_players() else {
+        let Some(own_uuid) = self.vr_relay_profile() else {
             self.vr_relay.stop();
             return;
         };
@@ -130,8 +145,11 @@ impl Game<'_> {
         {
             self.vr_relay.stop();
         }
-        if self.vr_relay.session.is_none() && Instant::now() >= self.vr_relay.retry_at {
-            self.vr_relay.connect(&address, own_uuid);
+        if self.vr_relay.session.is_none()
+            && Instant::now() >= self.vr_relay.retry_at
+            && !self.vr_relay.connect(&address, own_uuid)
+        {
+            self.vr_relay.retry_at = Instant::now() + RETRY_AFTER;
         }
 
         let now = Instant::now();
@@ -139,7 +157,7 @@ impl Game<'_> {
         if let Some(session) = &self.vr_relay.session {
             while let Ok(event) = session.events.try_recv() {
                 match event {
-                    Event::Pose(uuid, rot) if uuid != own_uuid && allowed.contains(&uuid) => {
+                    Event::Pose(uuid, rot) if self.vr_relay_player_allowed(uuid) => {
                         self.vr_relay
                             .players
                             .insert(uuid, RelayPlayer { rot, seen: now });
@@ -154,7 +172,7 @@ impl Game<'_> {
         }
         self.vr_relay
             .players
-            .retain(|uuid, p| allowed.contains(uuid) && now.duration_since(p.seen) <= STALE_AFTER);
+            .retain(|_, p| now.duration_since(p.seen) <= STALE_AFTER);
         if closed {
             self.vr_relay.stop();
             self.vr_relay.retry_at = now + RETRY_AFTER;
@@ -167,10 +185,11 @@ impl Game<'_> {
             .is_none_or(|last| now.duration_since(last) >= SEND_EVERY)
             && let Some(local) = self.vr_local_pose()
         {
-            let height = self.vivecraft.user_height.unwrap_or(1.52) / 1.52;
+            let height = (self.vivecraft.user_height.unwrap_or(1.52) / 1.52).clamp(0.5, 1.5);
             let packet = encode_pose(own_uuid, &local, xr_headset::world_scale(), height);
             if let Some(session) = &self.vr_relay.session {
-                let _ = session.commands.send(Command::Pose(packet));
+                // Dropping an old frame is preferable to blocking the 20 Hz game tick.
+                let _ = session.commands.try_send(Command::Pose(packet));
             }
             self.vr_relay.last_send = Some(now);
         }
@@ -202,10 +221,14 @@ fn relay_thread(
     uuid: u128,
     commands: mpsc::Receiver<Command>,
     events: mpsc::Sender<Event>,
+    cancel: Arc<AtomicBool>,
 ) {
     let url = format!("{ENDPOINT}?room={room}");
     let result = (|| -> std::result::Result<(), Box<dyn std::error::Error>> {
         let (mut socket, _) = tungstenite::connect(&url)?;
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         set_read_timeout(socket.get_mut(), Some(Duration::from_millis(10)))?;
         let hello = serde_json::json!({
             "type": "hello",
@@ -215,6 +238,10 @@ fn relay_thread(
         });
         socket.send(tungstenite::Message::Text(hello.to_string().into()))?;
         loop {
+            if cancel.load(Ordering::Relaxed) {
+                let _ = socket.close(None);
+                return Ok(());
+            }
             while let Ok(command) = commands.try_recv() {
                 match command {
                     Command::Pose(bytes) => {
@@ -433,6 +460,49 @@ mod tests {
         let mut packet = encode_pose(1, &local(), 1.0, 1.0);
         packet[33..37].copy_from_slice(&100.0f32.to_be_bytes());
         assert!(decode_pose(&packet).is_none());
+    }
+
+    #[test]
+    fn every_truncation_and_invalid_header_is_rejected_without_panicking() {
+        let packet = encode_pose(1, &local(), 1.0, 1.0);
+        for len in 0..packet.len() {
+            assert!(
+                decode_pose(&packet[..len]).is_none(),
+                "accepted {len} bytes"
+            );
+        }
+        for (at, value) in [(0, 0), (4, 2), (5, 9)] {
+            let mut bad = packet.clone();
+            bad[at] = value;
+            assert!(decode_pose(&bad).is_none());
+        }
+        let mut bad_mask = packet;
+        bad_mask[31..33].copy_from_slice(&0x8007u16.to_be_bytes());
+        assert!(decode_pose(&bad_mask).is_none());
+    }
+
+    #[test]
+    fn optional_full_body_poses_are_skipped_but_size_must_match_the_mask() {
+        let mut packet = encode_pose(7, &local(), 1.0, 1.0);
+        packet[31..33].copy_from_slice(&0x000fu16.to_be_bytes());
+        // One optional waist pose, in the same seven-float wire representation.
+        packet.extend_from_slice(&[0; 28]);
+        packet[117 + 12..117 + 16].copy_from_slice(&1.0f32.to_be_bytes());
+        assert_eq!(decode_pose(&packet).unwrap().0, 7);
+        packet.push(0);
+        assert!(decode_pose(&packet).is_none());
+    }
+
+    #[test]
+    fn bad_scales_and_quaternions_are_rejected() {
+        for (at, value) in [(22, 0.0f32), (22, 10.1), (26, 0.49), (26, 1.51)] {
+            let mut packet = encode_pose(1, &local(), 1.0, 1.0);
+            packet[at..at + 4].copy_from_slice(&value.to_be_bytes());
+            assert!(decode_pose(&packet).is_none());
+        }
+        let mut zero_quat = encode_pose(1, &local(), 1.0, 1.0);
+        zero_quat[45..61].fill(0);
+        assert!(decode_pose(&zero_quat).is_none());
     }
 
     #[test]
