@@ -234,6 +234,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         PageId::Controls => vec![
             Opt("reverseHands"),
             Opt("horizonBothHandPointers"),
+            Opt("horizonVanillaVrRelay"),
             Entry::ResetOrigin,
             Entry::Page(PageId::Bindings),
         ],
@@ -328,7 +329,6 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         PageId::World => Vec::new(),
         PageId::Visor => vec![
             Opt("horizonVrProtocol"),
-            Opt("horizonVanillaVrRelay"),
             Opt("visorKeyboard"),
             Opt("visorKeyboardAutoLayout"),
             Opt("visorInBlockVignette"),
