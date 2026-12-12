@@ -49,6 +49,7 @@ enum Event {
 
 struct Session {
     address: String,
+    uuid: u128,
     commands: mpsc::SyncSender<Command>,
     events: mpsc::Receiver<Event>,
     cancel: Arc<AtomicBool>,
@@ -108,6 +109,7 @@ impl VrRelay {
         }
         self.session = Some(Session {
             address: thread_address,
+            uuid,
             commands: command_tx,
             events: event_rx,
             cancel,
@@ -141,7 +143,7 @@ impl Game<'_> {
             .vr_relay
             .session
             .as_ref()
-            .is_some_and(|s| s.address != address)
+            .is_some_and(|s| s.address != address || s.uuid != own_uuid)
         {
             self.vr_relay.stop();
         }
